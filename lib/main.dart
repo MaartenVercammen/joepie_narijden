@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter_file_saver/flutter_file_saver.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 void main() {
@@ -217,6 +218,30 @@ class _ButtonPageState extends State<ButtonPage> {
     }
   }
 
+  Future<void> _exportCsv() async {
+    try {
+      final source = await _getCsvFile();
+      if (!await source.exists()) {
+        setState(() {
+          _statusMessage = 'Nothing to export yet.';
+        });
+        return;
+      }
+      final contents = await source.readAsString();
+      await FlutterFileSaver().writeFileAsString(
+        fileName: 'joepie_log.csv',
+        data: contents,
+      );
+      setState(() {
+        _statusMessage = 'Saved to Downloads: joepie_log.csv';
+      });
+    } catch (e) {
+      setState(() {
+        _statusMessage = 'Export error: $e';
+      });
+    }
+  }
+
   Future<void> _clearLog() async {
     await _ensurePermissions();
     try {
@@ -247,6 +272,11 @@ class _ButtonPageState extends State<ButtonPage> {
             icon: const Icon(Icons.undo),
             tooltip: 'Undo last',
             onPressed: _undoLast,
+          ),
+          IconButton(
+            icon: const Icon(Icons.download),
+            tooltip: 'Export CSV to Downloads',
+            onPressed: _exportCsv,
           ),
           IconButton(
             icon: const Icon(Icons.delete_forever),

@@ -38,6 +38,7 @@ dependencies:
   path_provider: ^2.1.4
   permission_handler: ^11.3.1
   geolocator: ^13.0.0
+  flutter_file_saver: ^0.3.0
 
 dev_dependencies:
   flutter_test:
