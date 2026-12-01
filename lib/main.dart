@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -34,6 +35,7 @@ class _ButtonPageState extends State<ButtonPage> {
   final List<String> _log = [];
   int _counter = 1;
   String _statusMessage = '';
+  bool _loading = false;
 
   static const List<String> _buttons = [
     'TL',
@@ -57,6 +59,28 @@ class _ButtonPageState extends State<ButtonPage> {
   Future<void> _ensurePermissions() async {
     if (Platform.isAndroid) {
       await Permission.manageExternalStorage.request();
+    }
+    await Permission.location.request();
+  }
+
+  Future<Position?> _getLocation() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return null;
+      LocationPermission perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+        if (perm == LocationPermission.denied) return null;
+      }
+      if (perm == LocationPermission.deniedForever) return null;
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+    } catch (_) {
+      return null;
     }
   }
 
@@ -90,8 +114,12 @@ class _ButtonPageState extends State<ButtonPage> {
 
     await _ensurePermissions();
 
+    setState(() => _loading = true);
+    try {
     if (label == 'KP') {
-      final entry = 'kp';
+      final pos = await _getLocation();
+      final gps = pos != null ? ',${pos.latitude},${pos.longitude}' : ',,';
+      final entry = 'kp$gps';
       setState(() {
         _log.add(entry);
         _counter = 1;
@@ -99,7 +127,7 @@ class _ButtonPageState extends State<ButtonPage> {
       try {
         final file = await _getCsvFile();
         if (!await file.exists()) {
-          await file.writeAsString('number,button\n');
+          await file.writeAsString('number,button,latitude,longitude\n');
         }
         await file.writeAsString('$entry\n', mode: FileMode.append);
         setState(() {
@@ -113,7 +141,9 @@ class _ButtonPageState extends State<ButtonPage> {
       return;
     }
 
-    final entry = '$_counter,$effectiveLabel';
+    final pos = await _getLocation();
+    final gps = pos != null ? ',${pos.latitude},${pos.longitude}' : ',,';
+    final entry = '$_counter,$effectiveLabel$gps';
     setState(() {
       _log.add(entry);
       _counter++;
@@ -123,7 +153,7 @@ class _ButtonPageState extends State<ButtonPage> {
       final file = await _getCsvFile();
       // Write header if file is new
       if (!await file.exists()) {
-        await file.writeAsString('number,button\n');
+        await file.writeAsString('number,button,latitude,longitude\n');
       }
       await file.writeAsString('$entry\n', mode: FileMode.append);
       setState(() {
@@ -133,6 +163,9 @@ class _ButtonPageState extends State<ButtonPage> {
       setState(() {
         _statusMessage = 'Error saving: $e';
       });
+    }
+    } finally {
+      setState(() => _loading = false);
     }
   }
 
@@ -222,80 +255,90 @@ class _ButtonPageState extends State<ButtonPage> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            SizedBox(
-              width: double.infinity,
-              height: 80,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.deepOrange,
-                  foregroundColor: Colors.white,
-                  textStyle: const TextStyle(
-                      fontSize: 32, fontWeight: FontWeight.bold),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: () => _onButtonPressed('KP'),
-                child: const Text('KP'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              flex: 3,
-              child: GridView.count(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 2.5,
-                children: _buttons.map((label) {
-                  return ElevatedButton(
+      body: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  height: 80,
+                  child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.deepOrange,
+                      foregroundColor: Colors.white,
                       textStyle: const TextStyle(
-                          fontSize: 22, fontWeight: FontWeight.bold),
+                          fontSize: 32, fontWeight: FontWeight.bold),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
-                    onPressed: () => _onButtonPressed(label),
-                    child: Text(label),
-                  );
-                }).toList(),
-              ),
-            ),
-            const Divider(),
-            if (_statusMessage.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  _statusMessage,
-                  style: const TextStyle(color: Colors.green, fontSize: 12),
-                  textAlign: TextAlign.center,
+                    onPressed: () => _onButtonPressed('KP'),
+                    child: const Text('KP'),
+                  ),
                 ),
-              ),
-            Expanded(
-              flex: 2,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Press log:',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: _log.length,
-                      itemBuilder: (context, index) {
-                        return Text(_log[index],
-                            style: const TextStyle(fontFamily: 'monospace'));
-                      },
+                const SizedBox(height: 12),
+                Expanded(
+                  flex: 3,
+                  child: GridView.count(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 2.5,
+                    children: _buttons.map((label) {
+                      return ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          textStyle: const TextStyle(
+                              fontSize: 22, fontWeight: FontWeight.bold),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => _onButtonPressed(label),
+                        child: Text(label),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const Divider(),
+                if (_statusMessage.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      _statusMessage,
+                      style: const TextStyle(color: Colors.green, fontSize: 12),
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                ],
-              ),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Press log:',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: _log.length,
+                          itemBuilder: (context, index) {
+                            return Text(_log[index],
+                                style: const TextStyle(fontFamily: 'monospace'));
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          if (_loading)
+            const ModalBarrier(dismissible: false, color: Colors.black45),
+          if (_loading)
+            const Center(
+              child: CircularProgressIndicator(),
+            ),
+        ],
       ),
     );
   }
