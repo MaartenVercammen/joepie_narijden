@@ -136,6 +136,54 @@ class _ButtonPageState extends State<ButtonPage> {
     }
   }
 
+  Future<void> _undoLast() async {
+    if (_log.isEmpty) return;
+
+    final lastEntry = _log.last;
+
+    int newCounter;
+    if (lastEntry == 'kp') {
+      // Restore counter to what it was before KP reset it
+      if (_log.length >= 2) {
+        final prevEntry = _log[_log.length - 2];
+        if (prevEntry == 'kp') {
+          newCounter = 1;
+        } else {
+          final n = int.tryParse(prevEntry.split(',').first) ?? 0;
+          newCounter = n + 1;
+        }
+      } else {
+        newCounter = 1;
+      }
+    } else {
+      // last entry is "N,label" — restore counter to N
+      final n = int.tryParse(lastEntry.split(',').first) ?? 1;
+      newCounter = n;
+    }
+
+    setState(() {
+      _log.removeLast();
+      _counter = newCounter;
+      _statusMessage = 'Undone: $lastEntry';
+    });
+
+    await _ensurePermissions();
+    try {
+      final file = await _getCsvFile();
+      if (await file.exists()) {
+        final lines = await file.readAsLines();
+        if (lines.length > 1) {
+          lines.removeLast();
+          await file.writeAsString('${lines.join('\n')}\n');
+        }
+      }
+    } catch (e) {
+      setState(() {
+        _statusMessage = 'Error undoing: $e';
+      });
+    }
+  }
+
   Future<void> _clearLog() async {
     await _ensurePermissions();
     try {
@@ -162,6 +210,11 @@ class _ButtonPageState extends State<ButtonPage> {
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: const Text('Joepie'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.undo),
+            tooltip: 'Undo last',
+            onPressed: _undoLast,
+          ),
           IconButton(
             icon: const Icon(Icons.delete_forever),
             tooltip: 'Clear log',
