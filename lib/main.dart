@@ -39,14 +39,16 @@ class _ButtonPageState extends State<ButtonPage> {
   bool _loading = false;
 
   static const List<String> _buttons = [
+    'L',
+    'R',
     'TL',
     'TR',
     'YL',
     'YR',
     'LLL',
     'RLL',
-    'KPR',
     'KPL',
+    'KPR',
     'KPRD',
     'RP',
   ];
@@ -105,6 +107,55 @@ class _ButtonPageState extends State<ButtonPage> {
     );
   }
 
+  Future<String?> _pickInfo() async {
+    const predefined = [
+      'Onverhard',
+      'Doodlopend',
+      'bosweg',
+      'veldweg',
+      'kassei',
+      '',
+    ];
+    final TextEditingController freeTextController = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Select info'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...predefined.map((opt) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(ctx).pop(opt),
+                      child: Text(
+                        opt.isEmpty ? '(empty)' : opt,
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                    ),
+                  )),
+              const SizedBox(height: 10),
+              TextField(
+                controller: freeTextController,
+                decoration: const InputDecoration(
+                  labelText: 'Free text',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 6),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(freeTextController.text),
+                child: const Text('Use free text'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _onButtonPressed(String label) async {
     String effectiveLabel = label;
     if (label == 'RP') {
@@ -113,22 +164,56 @@ class _ButtonPageState extends State<ButtonPage> {
       effectiveLabel = 'RP$picked';
     }
 
+    // Show info popup for all buttons except CP button
+    String? info;
+    final isCpButton = label == 'CP';
+    if (!isCpButton) {
+      info = await _pickInfo();
+      if (info == null) return;
+    }
+
     await _ensurePermissions();
 
     setState(() => _loading = true);
     try {
-    if (label == 'KP') {
+      if (label == 'CP') {
+        final pos = await _getLocation();
+        final gps = pos != null ? ',${pos.latitude},${pos.longitude}' : ',,';
+        final entry = ',post$gps,';
+        setState(() {
+          _log.add(entry);
+          _counter = 1;
+        });
+        try {
+          final file = await _getCsvFile();
+          if (!await file.exists()) {
+            await file.writeAsString('number,button,latitude,longitude,info\n');
+          }
+          await file.writeAsString('$entry\n', mode: FileMode.append);
+          setState(() {
+            _statusMessage = 'Saved: $entry → ${file.path}';
+          });
+        } catch (e) {
+          setState(() {
+            _statusMessage = 'Error saving: $e';
+          });
+        }
+        return;
+      }
+
       final pos = await _getLocation();
       final gps = pos != null ? ',${pos.latitude},${pos.longitude}' : ',,';
-      final entry = 'kp$gps';
+      final entry = '$_counter,$effectiveLabel$gps,${info ?? ''}';
       setState(() {
         _log.add(entry);
-        _counter = 1;
+        _counter++;
       });
+
       try {
         final file = await _getCsvFile();
+        // Write header if file is new
         if (!await file.exists()) {
-          await file.writeAsString('number,button,latitude,longitude\n');
+          await file.writeAsString('number,button,latitude,longitude,info\n');
         }
         await file.writeAsString('$entry\n', mode: FileMode.append);
         setState(() {
@@ -139,32 +224,6 @@ class _ButtonPageState extends State<ButtonPage> {
           _statusMessage = 'Error saving: $e';
         });
       }
-      return;
-    }
-
-    final pos = await _getLocation();
-    final gps = pos != null ? ',${pos.latitude},${pos.longitude}' : ',,';
-    final entry = '$_counter,$effectiveLabel$gps';
-    setState(() {
-      _log.add(entry);
-      _counter++;
-    });
-
-    try {
-      final file = await _getCsvFile();
-      // Write header if file is new
-      if (!await file.exists()) {
-        await file.writeAsString('number,button,latitude,longitude\n');
-      }
-      await file.writeAsString('$entry\n', mode: FileMode.append);
-      setState(() {
-        _statusMessage = 'Saved: $entry → ${file.path}';
-      });
-    } catch (e) {
-      setState(() {
-        _statusMessage = 'Error saving: $e';
-      });
-    }
     } finally {
       setState(() => _loading = false);
     }
@@ -176,7 +235,7 @@ class _ButtonPageState extends State<ButtonPage> {
     final lastEntry = _log.last;
 
     int newCounter;
-    if (lastEntry == 'kp') {
+    if (lastEntry == 'cp') {
       // Restore counter to what it was before KP reset it
       if (_log.length >= 2) {
         final prevEntry = _log[_log.length - 2];
@@ -190,7 +249,7 @@ class _ButtonPageState extends State<ButtonPage> {
         newCounter = 1;
       }
     } else {
-      // last entry is "N,label" — restore counter to N
+      // last entry is "N,label,..." — restore counter to N
       final n = int.tryParse(lastEntry.split(',').first) ?? 1;
       newCounter = n;
     }
@@ -303,8 +362,8 @@ class _ButtonPageState extends State<ButtonPage> {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
-                    onPressed: () => _onButtonPressed('KP'),
-                    child: const Text('KP'),
+                    onPressed: () => _onButtonPressed('CP'),
+                    child: const Text('Controle post'),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -352,7 +411,8 @@ class _ButtonPageState extends State<ButtonPage> {
                           itemCount: _log.length,
                           itemBuilder: (context, index) {
                             return Text(_log[index],
-                                style: const TextStyle(fontFamily: 'monospace'));
+                                style:
+                                    const TextStyle(fontFamily: 'monospace'));
                           },
                         ),
                       ),
