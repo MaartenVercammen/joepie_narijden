@@ -38,6 +38,7 @@ jobs:
         with:
           ndk-version: r30
           add-to-path: false
+          link-to-sdk: true
 
       - name: Accept Android SDK licenses
         run: yes | flutter doctor --android-licenses || true
