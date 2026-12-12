@@ -105,7 +105,7 @@ jobs:
           cd build/ios/iphoneos
           mkdir -p Payload
           cp -r Runner.app Payload/
-          zip -r ../ipa/app-release.ipa Payload/
+          zip -r "$(pwd)/../ipa/app-release.ipa" Payload/
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
