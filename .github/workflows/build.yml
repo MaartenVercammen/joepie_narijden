@@ -34,7 +34,9 @@ jobs:
           cache: true
 
       - name: Install NDK
-        run: echo "y" | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "ndk;30.0.16248370"
+        run: |
+          SDKMANAGER=$(find $ANDROID_SDK_ROOT/cmdline-tools -name sdkmanager | head -1)
+          echo "y" | $SDKMANAGER "ndk;30.0.16248370"
 
       - name: Install dependencies
         run: flutter pub get
