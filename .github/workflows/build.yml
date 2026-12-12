@@ -33,6 +33,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install NDK
+        run: echo "y" | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "ndk;30.0.16248370"
+
       - name: Install dependencies
         run: flutter pub get
 
