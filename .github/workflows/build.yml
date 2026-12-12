@@ -33,10 +33,14 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install NDK
-        run: |
-          SDKMANAGER=$(find $ANDROID_SDK_ROOT/cmdline-tools -name sdkmanager | head -1)
-          echo "y" | $SDKMANAGER "ndk;30.0.16248370"
+      - name: Set up NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r30
+          add-to-path: false
+
+      - name: Accept Android SDK licenses
+        run: yes | flutter doctor --android-licenses || true
 
       - name: Install dependencies
         run: flutter pub get
